@@ -1,0 +1,126 @@
+Senemedar's Colonization Manager - Quick Start
+What is this?
+
+Senemedar's Colonization Manager is a companion tool for Elite Dangerous Colonisation projects.
+
+The application automatically reads Elite Dangerous local data files and provides:
+
+Live colony construction progress
+Remaining construction materials
+Remaining delivery trips
+Current ship detection
+Current cargo tracking
+Known market database
+Automatic updates while playing
+First Start
+Start Elite Dangerous.
+Load into your ship.
+Open at least one:
+Colonisation Construction Site
+Commodity Market
+
+This allows the application to build its local database.
+
+What the application tracks
+
+Colonies
+
+The application automatically tracks colonisation projects you visit.
+
+For each colony it displays:
+
+Construction progress
+Required resources
+Remaining resources
+Estimated trips remaining
+
+Current Ship
+
+The application automatically detects:
+
+Ship name
+Ship type
+Cargo capacity
+Fuel capacity
+
+No manual configuration is required.
+
+Cargo
+
+The application tracks:
+
+Current cargo load
+Cargo utilisation %
+Materials currently carried for the selected colony
+Unused cargo currently aboard
+
+Orange rows indicate materials currently carried and needed.
+
+Red rows indicate cargo that is not required by the selected colony.
+
+Markets
+
+The application automatically remembers stations whose Commodity Market you have opened.
+
+This creates a local database of known markets.
+
+No data is uploaded anywhere.
+
+First Database Population
+
+To get the best results:
+
+Visit your active construction sites.
+Open Commodity Market on stations you frequently use.
+Fly normally.
+
+The database will build itself automatically.
+
+Files Generated
+
+The application creates:
+
+colonies.json
+markets.json
+ship.json
+cargo.json
+ 
+
+These files contain locally cached game data.
+
+They can be safely deleted if you want to rebuild the database from scratch.
+
+Privacy
+
+The application:
+
+✅ Reads local Elite Dangerous files
+
+✅ Stores local data
+
+✅ Makes no account changes
+
+✅ Does not interact with the game client
+
+✅ Does not automate gameplay
+
+❌ Does not send information anywhere
+
+❌ Does not modify Elite Dangerous files
+
+Recommended Testing
+
+When testing:
+
+Change ships
+Change ship modules
+Load different cargo
+Visit construction sites
+Open Commodity Markets
+
+If something looks wrong, report:
+
+What happened
+Which ship was used
+Which colony was selected
+Screenshot if possible
