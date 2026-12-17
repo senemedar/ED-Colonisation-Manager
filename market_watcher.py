@@ -24,9 +24,8 @@ class MarketWatcher(QThread):
     def __init__(self):
 
         super().__init__()
-        
+       
         self.running = True
-
         self.market_file = (
             JOURNAL_DIR
             / "Market.json"

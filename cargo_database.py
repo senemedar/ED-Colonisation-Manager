@@ -52,40 +52,41 @@ class CargoDatabase:
                 ensure_ascii=False
             )
 
-    def update_from_cargo(
-        self,
-        cargo_event
-    ):
-
+    def update_from_cargo(self, cargo_event):
         inventory = {}
+        total_cargo = 0
 
         for item in cargo_event.get(
             "Inventory",
             []
         ):
+            name = item.get(
+                "Name_Localised",
+                item.get("Name")
+            )
 
-            inventory[
-                item.get(
-                    "Name_Localised",
-                    item.get("Name")
-                )
-            ] = item.get(
+            count = item.get(
                 "Count",
                 0
             )
 
-        self.data = {
+            if not name:
+                continue
 
+            inventory[name] = (
+                inventory.get(name, 0)
+                + count
+            )
+
+            total_cargo += count
+
+        self.data = {
             "timestamp":
                 cargo_event.get(
                     "timestamp"
                 ),
-
             "cargo_current":
-                cargo_event.get(
-                    "Count",
-                    0
-                ),
+                total_cargo,
 
             "inventory":
                 inventory

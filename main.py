@@ -12,10 +12,13 @@ from PyQt6.QtWidgets import (
     QTableWidgetItem,
     QHeaderView,
     QProgressBar,
-    QPushButton
+    QPushButton,
+    QMessageBox,
+    QDialog
 )
 
 from PyQt6.QtGui import QColor
+from PyQt6.QtCore import QTimer
 
 from datetime import datetime
 from database import ColonizationDatabase
@@ -29,46 +32,56 @@ from settings_manager import (
     APP_VERSION
 )
 from settings_dialog import SettingsDialog
-
+from initial_scan_dialog import InitialScanDialog
+from backup_manager import create_backup
 
 
 class MainWindow(QWidget):
 
     def __init__(self):
-
         super().__init__()
-        
+
+        # Watcher status
         self.journal_watcher_status = False
         self.market_watcher_status = False
         self.last_journal_heartbeat = None
         self.last_market_heartbeat = None
 
+        # Settings
         self.settings = SettingsManager()
-        self.first_start_check()
 
+        # Databases
         self.db = ColonizationDatabase()
         self.market_db = MarketDatabase()
+        self.ship_db = ShipDatabase()
+        self.cargo_db = CargoDatabase()
 
+        # Status information
         self.last_market_name = "-"
         self.last_update_time = "-"
 
-        self.ship_db = ShipDatabase()
-        self.cargo_db = CargoDatabase()
-        
+        # Startup state
+        self.startup_completed = False
+
+        # Window
         self.setWindowTitle(
             "Senemedar's Colonization Manager"
         )
 
         self.resize(1300, 800)
+        # Build GUI first
 
         self.build_ui()
-
         self.load_colonies()
-
         self.refresh_stats()
 
-        self.start_watchers()
+        # Start initialization after GUI is shown
 
+        QTimer.singleShot(
+            150,
+            self.first_start_check
+        )
+        
     def build_ui(self):
 
         root = QVBoxLayout()
@@ -331,30 +344,164 @@ class MainWindow(QWidget):
         )
 
     def first_start_check(self):
+        # Prevent duplicate initialization
+        if self.startup_completed:
+            return
+
+        # Reload settings
+        self.settings.load()
+
+        journal_path_value = self.settings.journal_path()
+        journals = []
+
+        if journal_path_value:
+            journal_path = Path(
+                journal_path_value
+            )
+            if journal_path.is_dir():
+
+                journals = list(
+                    journal_path.glob(
+                        "Journal.*.log"
+                    )
+                )
+
+        # Missing or invalid Journal folder
+        if not journals:
+            QMessageBox.information(
+                self,
+                "Journal Configuration",
+                "Elite Dangerous journals were not found.\n\n"
+                "Please select your Journal folder "
+                "in Settings."
+            )
+
+            dialog = SettingsDialog()
+            dialog.exec()
+
+            self.settings.load()
+
+            journal_path_value = (
+                self.settings.journal_path()
+            )
+
+            if not journal_path_value:
+                QMessageBox.warning(
+                    self,
+                    "Journal Folder Missing",
+                    "Journal folder is not configured."
+                )
+                return
+
+            journal_path = Path(
+                journal_path_value
+            )
+
+            if not journal_path.is_dir():
+                QMessageBox.warning(
+                    self,
+                    "Invalid Journal Folder",
+                    "The selected Journal folder "
+                    "does not exist."
+                )
+                return
+
+            journals = list(
+                journal_path.glob(
+                    "Journal.*.log"
+                )
+            )
+
+            if not journals:
+                QMessageBox.warning(
+                    self,
+                    "No Journals Found",
+                    "No Elite Dangerous Journal files "
+                    "were found in the selected folder."
+                )
+                return
+
+        # Check database files
         required_files = [
             "colonies.json",
-            "markets.json",
+            "markets.json"
         ]
 
-        rebuild_needed = False
+        rebuild_needed = any(
+            not Path(filename).is_file()
+            for filename in required_files
+        )
 
-        for file in required_files:
-            if not Path(file).exists():
-                rebuild_needed = True
-                break
-
+        # Initial Scan
         if rebuild_needed:
-            try:
-                from scanner import scan
-                scan()
 
-            except Exception as e:
+            # Check whether existing databases
+            # need protection before scanning
+            existing_databases = [
+                filename
+                for filename in required_files
+                if Path(filename).is_file()
+            ]
+
+            if existing_databases:
                 print(
-                    f"Initial scan failed: {e}"
+                    "[INITIAL SCAN] Creating safety backup..."
                 )
-        
-    def update_status_tooltip(self):
 
+                backup_path = create_backup()
+                if backup_path is None:
+                    QMessageBox.warning(
+                        self,
+                        "Backup Failed",
+                        "Could not create a safety backup.\n\n"
+                        "Initial scan has been cancelled "
+                        "to protect your existing data."
+                    )
+                    return
+
+                print(
+                    "[INITIAL SCAN] Safety backup:",
+                    backup_path
+                )
+
+            # Start Initial Scan Dialog
+            scan_dialog = InitialScanDialog(
+                self
+            )
+
+            result = scan_dialog.exec()
+
+            if (
+                result != QDialog.DialogCode.Accepted
+                or not scan_dialog.scan_successful
+            ):
+
+                QMessageBox.warning(
+                    self,
+                    "Initial Scan",
+                    "Initial Journal scan was not completed.\n\n"
+                    "Monitoring has not been started."
+                )
+
+                return
+
+        # Reload databases
+
+        self.db.load()
+        self.market_db.load()
+        self.ship_db.load()
+        self.cargo_db.load()
+
+        # Refresh GUI
+
+        self.load_colonies()
+        self.refresh_stats()
+
+        # Start watchers
+        self.start_watchers()
+        self.startup_completed = True
+
+    def update_status_tooltip(self):
         journal_status = (
             "✅ Alive"
             if self.last_journal_heartbeat
@@ -404,36 +551,101 @@ class MainWindow(QWidget):
             </div>
             """
         )
-    
+        
     def open_settings(self):
         dialog = SettingsDialog()
         dialog.exec()
-        
-    def close_application(self):
-        try:
-            if hasattr(
+
+    def closeEvent(self, event):
+
+        watchers = [
+            ("journal_watcher", "Journal Watcher"),
+            ("market_watcher", "Market Watcher")
+        ]
+
+        active_watchers = []
+
+        # Request both watchers to stop
+
+        for attribute, name in watchers:
+
+            watcher = getattr(
                 self,
-                "journal_watcher"
-            ):
-                self.journal_watcher.stop()
-                self.journal_watcher_status = False
-                self.update_status_tooltip()
-
-            if hasattr(
-                self,
-                "market_watcher"
-            ):
-                self.market_watcher.stop()
-                self.market_watcher_status = False
-                self.update_status_tooltip()
-
-        except Exception as e:
-
-            print(
-                e
+                attribute,
+                None
             )
 
-        self.close()
+            if watcher is None:
+                continue
+
+            if watcher.isRunning():
+
+                watcher.stop()
+
+                active_watchers.append(
+                    (watcher, name)
+                )
+
+        # Wait for threads to finish
+
+        for watcher, name in active_watchers:
+
+            if not watcher.wait(5000):
+
+                print(
+                    f"[SHUTDOWN] Timeout: {name}"
+                )
+
+                event.ignore()
+                return
+
+        # Update watcher statuses
+
+        self.journal_watcher_status = False
+        self.market_watcher_status = False
+
+        self.update_status_tooltip()
+
+        # Automatic database backup
+
+        print(
+            "[SHUTDOWN] Creating backup..."
+        )
+
+        backup_path = create_backup()
+
+        if backup_path is None:
+
+            answer = QMessageBox.warning(
+                self,
+                "Backup Failed",
+                "Automatic database backup could not be created.\n\n"
+                "Do you want to close the application anyway?",
+                QMessageBox.StandardButton.Yes
+                | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No
+            )
+
+            if answer == QMessageBox.StandardButton.No:
+
+                event.ignore()
+                return
+
+        else:
+
+            print(
+                "[SHUTDOWN] Backup completed:",
+                backup_path
+            )
+
+        print(
+            "[SHUTDOWN] Application closing."
+        )
+
+        event.accept()
+
+    def close_application(self):
+            self.close()
 
 
     def load_colonies(self):
@@ -700,19 +912,15 @@ class MainWindow(QWidget):
             if remaining <= 0:
                 continue
 
-            cargo_capacity = max(
-                1,
-                self.ship_db.data.get(
-                    "cargo_capacity",
-                    1
-                )
-            )
+            if cargo_capacity > 0:
+                trips = (
+                    remaining
+                    + cargo_capacity
+                    - 1
+                ) // cargo_capacity
 
-            trips = (
-                remaining
-                + cargo_capacity
-                - 1
-            ) // cargo_capacity
+            else:
+                trips = "-"
 
             resources.append(
                 (
@@ -727,7 +935,6 @@ class MainWindow(QWidget):
         #
         # Unused cargo
         #
-
         for (
             cargo_name,
             cargo_amount
@@ -982,7 +1189,6 @@ class MainWindow(QWidget):
         )
 
         self.update_status_tooltip()
-
 
     def on_market_heartbeat(self):
 

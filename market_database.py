@@ -5,7 +5,6 @@ from pathlib import Path
 class MarketDatabase:
 
     def __init__(self):
-
         self.file = Path(
             "markets.json"
         )
@@ -14,7 +13,16 @@ class MarketDatabase:
             "markets": {}
         }
 
+        # Load existing database
         self.load()
+
+        # Create file if missing
+        if not self.file.exists():
+            print(
+                "[MARKET DB] Creating new database..."
+            )
+
+            self.save()
 
     def load(self):
 
