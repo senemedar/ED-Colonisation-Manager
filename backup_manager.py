@@ -11,7 +11,8 @@ BACKUP_LIMIT = 10
 BACKUP_FILES = [
     "colonies.json",
     "markets.json",
-    "settings.json"
+    "settings.json",
+    "systems.json"
 ]
 
 

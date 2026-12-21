@@ -14,11 +14,16 @@ from PyQt6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QMessageBox,
+    QTabWidget,
     QDialog
 )
 
 from PyQt6.QtGui import QColor
-from PyQt6.QtCore import QTimer
+from PyQt6.QtCore import (
+    QTimer,
+    Qt,
+    QByteArray
+)
 
 from datetime import datetime
 from database import ColonizationDatabase
@@ -27,13 +32,32 @@ from qt_watcher import JournalWatcher
 from market_watcher import MarketWatcher
 from ship_database import ShipDatabase
 from cargo_database import CargoDatabase
+from settings_dialog import SettingsDialog
+from initial_scan_dialog import InitialScanDialog
+from backup_manager import create_backup
+from colonies_tab import ColoniesTab
+from detachable_tabs import DetachableTabs
+from markets_tab import MarketsTab
+from commodity_search_dialog import CommoditySearchDialog
 from settings_manager import (
     SettingsManager,
     APP_VERSION
 )
-from settings_dialog import SettingsDialog
-from initial_scan_dialog import InitialScanDialog
-from backup_manager import create_backup
+
+class NumericTableWidgetItem(QTableWidgetItem):
+
+    def __init__(self, text, value=None):
+        super().__init__(str(text))
+
+        self.sort_value = (
+            value if value is not None else -1
+        )
+
+    def __lt__(self, other):
+        if isinstance(other, NumericTableWidgetItem):
+            return self.sort_value < other.sort_value
+
+        return super().__lt__(other)
 
 
 class MainWindow(QWidget):
@@ -69,10 +93,14 @@ class MainWindow(QWidget):
         )
 
         self.resize(1300, 800)
-        # Build GUI first
 
+        # Build GUI first
         self.build_ui()
         self.load_colonies()
+
+        # Restore saved column layout
+        self.restore_colonies_layout()
+        self.restore_markets_layout()
         self.refresh_stats()
 
         # Start initialization after GUI is shown
@@ -86,184 +114,84 @@ class MainWindow(QWidget):
 
         root = QVBoxLayout()
 
-        body = QHBoxLayout()
-
         #
-        # LEWA STRONA
+        # MAIN TABS
         #
-
-        left_panel = QVBoxLayout()
-
-        self.colony_list = QListWidget()
-
-        left_panel.addWidget(
-            self.colony_list
+        self.tabs = DetachableTabs()
+        self.tabs.setObjectName(
+            "mainTabs"
         )
 
         #
-        # SHIP PANEL
+        # COLONIES TAB
         #
-
-        ship_widget = QWidget()
-
-        ship_widget.setObjectName(
-            "shipWidget"
+        self.colonies_tab = ColoniesTab()
+        self.tabs.addTab(
+            self.colonies_tab,
+            "Colonies"
         )
 
-        ship_panel = QVBoxLayout()
-        ship_panel.setSpacing(0)
-        ship_panel.setContentsMargins(
-            0,
-            0,
-            0,
-            0
-        )
-
-        self.ship_info_label = QLabel(
-            "No ship data"
-        )
-
-        self.ship_info_label.setObjectName(
-            "shipInfo"
-        )
-
-        self.cargo_label = QLabel()
-
-        self.cargo_label.setObjectName(
-            "cargoInfo"
-        )
-
-        self.cargo_bar = QProgressBar()
-
-        self.cargo_bar.setObjectName(
-            "cargoBar"
-        )
-
-        self.cargo_bar.setRange(
-            0,
-            10000
-        )
-
-        self.cargo_bar.setTextVisible(
-            False
-        )
-
-        ship_panel.addWidget(
-            self.ship_info_label
-        )
-
-        ship_panel.addWidget(
-            self.cargo_label
-        )
-
-        ship_panel.addWidget(
-            self.cargo_bar
-        )
-
-        ship_widget.setLayout(
-            ship_panel
-        )
-
-        left_panel.addWidget(
-            ship_widget
-        )
-
-        body.addLayout(
-            left_panel,
-            1
-        )
         #
-        # PRAWA STRONA
+        # MARKETS TAB
         #
-
-        right_panel = QVBoxLayout()
-
-        self.title_label = QLabel(
-            "Select colony"
+        self.markets_tab = MarketsTab(
+            self.market_db
         )
 
-        self.title_label.setStyleSheet(
-            """
-            font-size: 26px;
-            font-weight: bold;
-            color: #ff9900;
-            """
+        self.tabs.addTab(
+            self.markets_tab,
+            "Markets"
         )
 
-        self.system_label = QLabel()
-        
-        self.progress_bar = QProgressBar()
-
-        self.progress_bar.setRange(
-            0,
-            10000
+        #
+        # COMPATIBILITY REFERENCES
+        #
+        self.colony_list = (
+            self.colonies_tab.colony_list
         )
 
-        self.progress_bar.setTextVisible(
-            False
+        self.ship_info_label = (
+            self.colonies_tab.ship_info_label
         )
 
-        self.progress_label = QLabel()
-        
+        self.cargo_label = (
+            self.colonies_tab.cargo_label
+        )
+
+        self.cargo_bar = (
+            self.colonies_tab.cargo_bar
+        )
+
+        self.title_label = (
+            self.colonies_tab.title_label
+        )
+
+        self.system_label = (
+            self.colonies_tab.system_label
+        )
+
+        self.progress_label = (
+            self.colonies_tab.progress_label
+        )
+
+        self.progress_bar = (
+            self.colonies_tab.progress_bar
+        )
+
+        self.table = (
+            self.colonies_tab.table
+        )
+
+        # Preserve compatibility with existing code
+
         self.ship_label = QLabel()
 
-        self.table = QTableWidget()
-
-        self.table.setColumnCount(5)
-
-        self.table.setHorizontalHeaderLabels(
-            [
-                "Commodity",
-                "Required",
-                "Remaining",
-                "In Cargo",
-                "Trips"
-            ]
-        )
-
-        self.table.horizontalHeader().setSectionResizeMode(
-            0,
-            QHeaderView.ResizeMode.Stretch
-        )
-
-        self.table.horizontalHeader().setSectionResizeMode(
-            1,
-            QHeaderView.ResizeMode.ResizeToContents
-        )
-
-        self.table.horizontalHeader().setSectionResizeMode(
-            2,
-            QHeaderView.ResizeMode.ResizeToContents
-        )
-
-        self.table.horizontalHeader().setSectionResizeMode(
-            3,
-            QHeaderView.ResizeMode.ResizeToContents
-        )
-
-        right_panel.addWidget(
-            self.title_label
-        )
-
-        right_panel.addWidget(
-            self.system_label
-        )
-
-        right_panel.addWidget(
-            self.progress_label
-        )
-
-        right_panel.addWidget(
-            self.table
-        )
-
-        right_panel.addWidget(
-            self.progress_bar
-        )
-        
-        body.addLayout(
-            right_panel,
-            3
+        #
+        # MAIN CONTENT
+        #
+        root.addWidget(
+            self.tabs,
+            1
         )
 
         #
@@ -271,14 +199,11 @@ class MainWindow(QWidget):
         #
         status_layout = QHBoxLayout()
         status_layout.setSpacing(8)
-        
-        root.addLayout(body)
-
         self.status_label = QLabel()
         self.status_label.setObjectName(
             "statusBar"
         )
-        
+
         self.status_indicator = QLabel(
             "🟢"
         )
@@ -286,27 +211,35 @@ class MainWindow(QWidget):
         self.status_indicator.setObjectName(
             "statusIndicator"
         )
-        
+
         self.status_indicator.setToolTip(
-            """
-            """
+            ""
         )
+
+        #
+        # SETTINGS
+        #
 
         self.settings_button = QPushButton(
             "⚙Settings"
         )
-        
+
         self.settings_button.setObjectName(
             "settingsButton"
         )
-        
+
         self.settings_button.clicked.connect(
             self.open_settings
         )
 
+        #
+        # EXIT
+        #
+
         self.exit_button = QPushButton(
             "⏻ Exit"
         )
+
         self.exit_button.setObjectName(
             "exitButton"
         )
@@ -314,13 +247,17 @@ class MainWindow(QWidget):
         self.exit_button.clicked.connect(
             self.close_application
         )
-        
+
+        #
+        # STATUS BAR LAYOUT
+        #
+
         status_layout.addWidget(
             self.status_label
         )
 
         status_layout.addStretch()
-        
+
         status_layout.addWidget(
             self.status_indicator
         )
@@ -337,10 +274,23 @@ class MainWindow(QWidget):
             status_layout
         )
 
-        self.setLayout(root)
+        #
+        # FINALIZE WINDOW
+        #
+
+        self.setLayout(
+            root
+        )
 
         self.colony_list.currentRowChanged.connect(
             self.show_colony
+        )
+        
+        #
+        # COMMODITY DOUBLE CLICK
+        #
+        self.table.cellDoubleClicked.connect(
+            self.on_commodity_double_clicked
         )
 
     def first_start_check(self):
@@ -556,8 +506,146 @@ class MainWindow(QWidget):
         dialog = SettingsDialog()
         dialog.exec()
 
+    def restore_colonies_layout(self):
+
+        layout = self.settings.get_table_layout(
+            "colonies"
+        )
+
+        encoded_state = layout.get(
+            "header_state"
+        )
+
+        if not encoded_state:
+            return
+
+        try:
+
+            state = QByteArray.fromBase64(
+                encoded_state.encode("ascii")
+            )
+
+            restored = (
+                self.table
+                .horizontalHeader()
+                .restoreState(state)
+            )
+
+            if restored:
+
+                print(
+                    "[LAYOUT] Colonies layout restored."
+                )
+
+            else:
+
+                print(
+                    "[LAYOUT] Colonies layout restore failed."
+                )
+
+        except (ValueError, TypeError) as error:
+
+            print(
+                "[LAYOUT] Invalid Colonies layout:",
+                error
+            )
+
+    def save_colonies_layout(self):
+
+        state = (
+            self.table
+            .horizontalHeader()
+            .saveState()
+        )
+
+        encoded_state = (
+            bytes(state.toBase64())
+            .decode("ascii")
+        )
+
+        self.settings.save_table_layout(
+            "colonies",
+            encoded_state
+        )
+
+        print(
+            "[LAYOUT] Colonies layout saved."
+        )
+
+    def restore_markets_layout(self):
+
+        layout = self.settings.get_table_layout(
+            "markets"
+        )
+
+        encoded_state = layout.get(
+            "header_state"
+        )
+
+        if not encoded_state:
+            return
+
+        try:
+
+            state = QByteArray.fromBase64(
+                encoded_state.encode("ascii")
+            )
+
+            header = (
+                self.markets_tab.table
+                .horizontalHeader()
+            )
+
+            restored = header.restoreState(
+                state
+            )
+
+            if restored:
+
+                print(
+                    "[LAYOUT] Markets layout restored."
+                )
+
+            else:
+
+                print(
+                    "[LAYOUT] Markets layout restore failed."
+                )
+
+        except (ValueError, TypeError) as error:
+
+            print(
+                "[LAYOUT] Invalid Markets layout:",
+                error
+            )
+
+    def save_markets_layout(self):
+
+        state = (
+            self.markets_tab.table
+            .horizontalHeader()
+            .saveState()
+        )
+
+        encoded_state = (
+            bytes(state.toBase64())
+            .decode("ascii")
+        )
+
+        self.settings.save_table_layout(
+            "markets",
+            encoded_state
+        )
+
+        print(
+            "[LAYOUT] Markets layout saved."
+        )
+
     def closeEvent(self, event):
 
+        #
+        # STOP WATCHERS
+        #
         watchers = [
             ("journal_watcher", "Journal Watcher"),
             ("market_watcher", "Market Watcher")
@@ -566,7 +654,6 @@ class MainWindow(QWidget):
         active_watchers = []
 
         # Request both watchers to stop
-
         for attribute, name in watchers:
 
             watcher = getattr(
@@ -579,19 +666,16 @@ class MainWindow(QWidget):
                 continue
 
             if watcher.isRunning():
-
                 watcher.stop()
-
                 active_watchers.append(
                     (watcher, name)
                 )
 
-        # Wait for threads to finish
-
+        #
+        # WAIT FOR WATCHERS
+        #
         for watcher, name in active_watchers:
-
             if not watcher.wait(5000):
-
                 print(
                     f"[SHUTDOWN] Timeout: {name}"
                 )
@@ -599,23 +683,22 @@ class MainWindow(QWidget):
                 event.ignore()
                 return
 
-        # Update watcher statuses
-
+        #
+        # UPDATE WATCHER STATUS
+        #
         self.journal_watcher_status = False
         self.market_watcher_status = False
-
         self.update_status_tooltip()
 
-        # Automatic database backup
-
+        #
+        # AUTOMATIC DATABASE BACKUP
+        #
         print(
             "[SHUTDOWN] Creating backup..."
         )
 
         backup_path = create_backup()
-
         if backup_path is None:
-
             answer = QMessageBox.warning(
                 self,
                 "Backup Failed",
@@ -627,17 +710,48 @@ class MainWindow(QWidget):
             )
 
             if answer == QMessageBox.StandardButton.No:
-
                 event.ignore()
                 return
-
         else:
-
             print(
                 "[SHUTDOWN] Backup completed:",
                 backup_path
             )
 
+        #
+        # CLOSE DETACHED WINDOWS
+        #
+        if hasattr(self, "tabs"):
+            print(
+                "[SHUTDOWN] Closing detached windows..."
+            )
+
+            self.tabs.close_detached_windows()
+
+        #
+        # SAVE COLUMN LAYOUT
+        #
+        try:
+            self.save_colonies_layout()
+
+        except (OSError, ValueError, TypeError) as error:
+            print(
+                "[LAYOUT] Failed to save Colonies layout:",
+                error
+            )
+            
+        try:
+            self.save_markets_layout()
+
+        except (OSError, ValueError, TypeError) as error:
+            print(
+                "[LAYOUT] Failed to save Markets layout:",
+                error
+            )
+        
+        #
+        # FINAL SHUTDOWN
+        #
         print(
             "[SHUTDOWN] Application closing."
         )
@@ -646,7 +760,6 @@ class MainWindow(QWidget):
 
     def close_application(self):
             self.close()
-
 
     def load_colonies(self):
 
@@ -743,17 +856,34 @@ class MainWindow(QWidget):
             return
 
         colony = self.colonies[index]
-        
+
+        #
+        # PRESERVE SORTING
+        #
+
+        header = self.table.horizontalHeader()
+
+        sort_column = header.sortIndicatorSection()
+        sort_order = header.sortIndicatorOrder()
+
+        self.table.setSortingEnabled(False)
+
+        #
+        # LOAD CARGO
+        #
+
         self.cargo_db.load()
 
-        cargo_inventory = (
-            self.cargo_db.data.get(
-                "inventory",
-                {}
-            )
+        cargo_inventory = self.cargo_db.data.get(
+            "inventory",
+            {}
         )
-        
+
         needed_commodities = set()
+
+        #
+        # COLONY INFORMATION
+        #
 
         self.title_label.setText(
             colony.get(
@@ -765,7 +895,11 @@ class MainWindow(QWidget):
         self.system_label.setText(
             f"System: {colony.get('system', 'Unknown')}"
         )
-        
+
+        #
+        # SHIP INFORMATION
+        #
+
         self.ship_db.load()
 
         ship_name = self.ship_db.data.get(
@@ -773,18 +907,8 @@ class MainWindow(QWidget):
             "Unknown"
         )
 
-        cargo_capacity = self.ship_db.data.get(
-            "cargo_capacity",
-            0
-        )
-
         ship_type = self.ship_db.data.get(
             "ship_type",
-            "Unknown"
-        )
-
-        ship_name = self.ship_db.data.get(
-            "ship_name",
             "Unknown"
         )
 
@@ -803,59 +927,51 @@ class MainWindow(QWidget):
             0
         )
 
-        self.cargo_db.load()
-
-        current_cargo = (
-            self.cargo_db.data.get(
-                "cargo_current",
-                0
-            )
+        current_cargo = self.cargo_db.data.get(
+            "cargo_current",
+            0
         )
-        
+
         cargo_percent = 0
 
         if cargo_capacity > 0:
-
             cargo_percent = (
-                current_cargo
-                / cargo_capacity
+                current_cargo / cargo_capacity
             ) * 100
 
         self.cargo_bar.setValue(
-            int(
-                cargo_percent
-                * 100
-            )
+            int(cargo_percent * 100)
         )
 
         self.ship_info_label.setText(
-            f"""
-        CURRENT SHIP
+             f"""
+            CURRENT SHIP
+            {ship_ident} - {ship_name}
 
-        {ship_name}
-        {ship_ident}
+            Type:
+            {ship_type}
 
-        Type:
-        {ship_type}
-
-        Fuel Capacity:
-        {fuel_capacity} t
-        """
-        )
-        
+            Fuel Capacity:
+            {fuel_capacity} t
+            """
+            )
+            
         self.cargo_label.setText(
             f"""
-        Cargo:
-        {current_cargo:,} / {cargo_capacity:,} t
+            Cargo:
+            {current_cargo:,} / {cargo_capacity:,} t
 
-        Load:
-        {cargo_percent:.1f} %
-        """
+            Load:
+            {cargo_percent:.1f} %
+            """
         )
 
+        #
+        # COLONY PROGRESS
+        #
+
         progress = (
-            colony["progress"]
-            * 100
+            colony["progress"] * 100
         )
 
         self.progress_label.setText(
@@ -863,20 +979,16 @@ class MainWindow(QWidget):
         )
 
         self.progress_bar.setValue(
-            int(
-                colony["progress"]
-                * 10000
-            )
+            int(colony["progress"] * 10000)
         )
+
+        #
+        # PREPARE RESOURCES
+        #
 
         resources = []
 
-        for (
-            commodity,
-            data
-        ) in colony[
-            "resources"
-        ].items():
+        for commodity, data in colony["resources"].items():
 
             needed_commodities.add(
                 commodity.lower()
@@ -884,39 +996,28 @@ class MainWindow(QWidget):
 
             cargo_amount = 0
 
-            for (
-                cargo_name,
-                cargo_count
-            ) in cargo_inventory.items():
+            for cargo_name, cargo_count in cargo_inventory.items():
 
-                if (
-                    cargo_name.lower()
-                    ==
-                    commodity.lower()
-                ):
+                if cargo_name.lower() == commodity.lower():
 
-                    cargo_amount = (
-                        cargo_count
-                    )
-
+                    cargo_amount = cargo_count
                     break
-            
+
             if data is None:
                 remaining = 0
+
             else:
                 remaining = (
-                    data["required"]
-                    - data["provided"]
+                    data["required"] - data["provided"]
                 )
 
             if remaining <= 0:
                 continue
 
             if cargo_capacity > 0:
+
                 trips = (
-                    remaining
-                    + cargo_capacity
-                    - 1
+                    remaining + cargo_capacity - 1
                 ) // cargo_capacity
 
             else:
@@ -933,20 +1034,15 @@ class MainWindow(QWidget):
             )
 
         #
-        # Unused cargo
+        # UNUSED CARGO
         #
-        for (
-            cargo_name,
-            cargo_amount
-        ) in cargo_inventory.items():
+
+        for cargo_name, cargo_amount in cargo_inventory.items():
 
             if cargo_amount <= 0:
                 continue
 
-            if (
-                cargo_name.lower()
-                in needed_commodities
-            ):
+            if cargo_name.lower() in needed_commodities:
                 continue
 
             resources.append(
@@ -959,9 +1055,20 @@ class MainWindow(QWidget):
                 )
             )
 
+        #
+        # DEFAULT RESOURCE ORDER
+        #
+
         resources.sort(
+            key=lambda resource: resource[0],
             reverse=True
         )
+
+        #
+        # REBUILD TABLE
+        #
+
+        self.table.clearContents()
 
         self.table.setRowCount(
             len(resources)
@@ -975,24 +1082,33 @@ class MainWindow(QWidget):
             trips
         ) in enumerate(resources):
 
+            #
+            # COMMODITY
+            #
+
             self.table.setItem(
                 row,
                 0,
-                QTableWidgetItem(
-                    commodity
-                )
+                QTableWidgetItem(commodity)
             )
+
+            #
+            # REQUIRED / REMAINING
+            #
 
             if data is None:
 
-                required_text = "-"
+                required_value = -1
 
+                required_text = "-"
                 remaining_text = "-"
 
             else:
 
+                required_value = data["required"]
+
                 required_text = (
-                    f"{data['required']:,}"
+                    f"{required_value:,}"
                     .replace(",", " ")
                 )
 
@@ -1004,38 +1120,60 @@ class MainWindow(QWidget):
             self.table.setItem(
                 row,
                 1,
-                QTableWidgetItem(
-                    required_text
+                NumericTableWidgetItem(
+                    required_text,
+                    required_value
                 )
             )
 
             self.table.setItem(
                 row,
                 2,
-                QTableWidgetItem(
-                    remaining_text
+                NumericTableWidgetItem(
+                    remaining_text,
+                    remaining
                 )
-            )            
+            )
+
+            #
+            # IN CARGO
+            #
+
+            cargo_text = (
+                f"{cargo_amount:,}"
+                .replace(",", " ")
+            )
 
             self.table.setItem(
                 row,
                 3,
-                QTableWidgetItem(
-                    f"{cargo_amount:,}".replace(
-                        ",",
-                        " "
-                    )
+                NumericTableWidgetItem(
+                    cargo_text,
+                    cargo_amount
                 )
+            )
+
+            #
+            # TRIPS
+            #
+
+            trips_value = (
+                trips if isinstance(trips, int) else -1
             )
 
             self.table.setItem(
                 row,
                 4,
-                QTableWidgetItem(
-                    f"{trips}"
+                NumericTableWidgetItem(
+                    str(trips),
+                    trips_value
                 )
             )
-            
+
+            #
+            # ROW COLORS
+            #
+
             if data is None:
 
                 base_color = QColor(
@@ -1059,7 +1197,7 @@ class MainWindow(QWidget):
                 base_color = QColor(
                     "#151515"
                 )
-    
+
             for col in range(5):
 
                 item = self.table.item(
@@ -1072,6 +1210,78 @@ class MainWindow(QWidget):
                     item.setBackground(
                         base_color
                     )
+
+        #
+        # RESTORE SORTING
+        #
+
+        self.table.setSortingEnabled(True)
+
+        if 0 <= sort_column < self.table.columnCount():
+
+            self.table.sortItems(
+                sort_column,
+                sort_order
+            )
+
+    def on_commodity_double_clicked(
+        self,
+        row,
+        column
+    ):
+
+        #
+        # GET COMMODITY NAME
+        #
+
+        commodity_item = self.table.item(
+            row,
+            0
+        )
+
+        if commodity_item is None:
+            return
+
+        commodity = commodity_item.text().strip()
+
+        if not commodity:
+            return
+
+        #
+        # REMOVE UNUSED CARGO MARKER
+        #
+
+        if commodity.startswith("⚠"):
+            commodity = commodity.lstrip("⚠").strip()
+
+        #
+        # GET SELECTED COLONY SYSTEM
+        #
+
+        origin_system = ""
+
+        colony_index = self.colony_list.currentRow()
+
+        if 0 <= colony_index < len(self.colonies):
+
+            colony = self.colonies[colony_index]
+
+            origin_system = (
+                colony.get("system") or ""
+            )
+
+        #
+        # OPEN COMMODITY SEARCH
+        #
+
+        dialog = CommoditySearchDialog(
+            market_db=self.market_db,
+            parent=self,
+            commodity=commodity,
+            origin_system=origin_system
+        )
+
+        dialog.exec()
 
     def start_watchers(self):
 
@@ -1153,16 +1363,31 @@ class MainWindow(QWidget):
 
         self.refresh_stats()
 
-    def on_market_updated(
-        self,
-        station
-    ):
+    def on_market_updated(self, station):
 
+        #
+        # UPDATE MARKET INFORMATION
+        #
         self.last_market_name = station
 
+        #
+        # RELOAD MARKET DATABASE
+        #
         self.market_db.load()
 
+        #
+        # REFRESH MARKETS TAB
+        #
+        self.markets_tab.load_markets()
+
+        #
+        # REFRESH STATUS BAR
+        #
         self.refresh_stats()
+
+        print(
+            f"[MARKETS TAB] Refreshed after update: {station}"
+        )
 
     def on_ship_updated(self):
 
@@ -1210,6 +1435,46 @@ app.setStyleSheet(
         font-size: 12px;
     }
 
+    /* MAIN TABS */
+    QTabWidget::pane
+    {
+        /* border: 1px solid #444; */
+        margin: 0px;
+        padding: 0px;
+        top: 0px;
+    }
+
+    QTabBar::tab
+    {
+        background-color: #1b1b1b;
+        color: #ff9900;
+
+        /* border: 1px solid #444; */
+        border-bottom: none;
+        
+        border-top-left-radius: 7px;
+        border-top-right-radius: 7px;
+
+        padding: 6px 14px;
+        margin: 0px;
+    }
+
+    QTabBar::tab:selected
+    {
+        background-color: #252525;
+        border-bottom: none;
+    }
+
+    QTabBar::tab:hover
+    {
+        background-color: #774400;
+    }
+
+    QTabBar::tab:selected:hover
+    {
+        background-color: #252525;
+    }
+
     QListWidget
     {
         background-color: #1b1b1b;
@@ -1250,7 +1515,6 @@ app.setStyleSheet(
         padding-top: 10px;
     }
 
-
     #shipInfo
     {
         background-color: #1b1b1b;
@@ -1290,22 +1554,43 @@ app.setStyleSheet(
         font-size: 12px;
     }
 
-    #settingsButton
+    /* GLOBAL BUTTON STYLE */
+    QPushButton
     {
         background-color: #252525;
         border: 1px solid #444;
         color: #ff9900;
         font-size: 14px;
-        min-width: 76px;
-        max-width: 76px;
+        padding: 5px 12px;
+        border-radius: 4px;
     }
 
-    #settingsButton:hover
+    QPushButton:hover
     {
         background-color: #774400;
         border: 1px solid #ff9900;
     }
-    
+
+    QPushButton:pressed
+    {
+        background-color: #aa5500;
+        border: 1px solid #ff9900;
+    }
+
+    QPushButton:disabled
+    {
+        background-color: #1b1b1b;
+        color: #666666;
+        border: 1px solid #333333;
+    }
+
+    #settingsButton
+    {
+        font-size: 14px;
+        min-width: 76px;
+        max-width: 76px;
+    }
+
     #exitButton
     {
         background-color: #252525;

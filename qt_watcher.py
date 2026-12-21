@@ -6,16 +6,13 @@ from pathlib import Path
 from database import ColonizationDatabase
 from ship_database import ShipDatabase
 from cargo_database import CargoDatabase
+from system_database import SystemDatabase
 from settings_manager import SettingsManager
 
 from PyQt6.QtCore import (
     QThread,
     pyqtSignal
 )
-
-
-
-
 
 class JournalWatcher(QThread):
 
@@ -51,6 +48,9 @@ class JournalWatcher(QThread):
         # Ship and cargo
         self.ship_db = ShipDatabase()
         self.cargo_db = CargoDatabase()
+        
+        # Galactic cartography
+        self.system_db = SystemDatabase()
 
         if self.journal_dir is not None:
             self.cargo_file = (
@@ -202,6 +202,39 @@ class JournalWatcher(QThread):
                         "event"
                     )
                     
+                    #
+                    # GALACTIC CARTOGRAPHY
+                    #
+
+                    if name in ("Location", "FSDJump"):
+
+                        try:
+
+                            updated = self.system_db.update_system(
+                                event
+                            )
+
+                            if updated:
+
+                                system_name = event.get(
+                                    "StarSystem",
+                                    "Unknown"
+                                )
+
+                                print(
+                                    "[SYSTEM DB] Updated:",
+                                    system_name
+                                )
+
+                        except (OSError, ValueError, TypeError) as error:
+
+                            print(
+                                "[SYSTEM DB ERROR]",
+                                error
+                            )
+
+                        continue
+
                     if name == "Loadout":
                         self.ship_db.update_from_loadout(
                             event
