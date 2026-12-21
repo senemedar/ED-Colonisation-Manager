@@ -1,107 +1,181 @@
-# Senemedar's Colonization Manager
-## v1.0.0-test | Initial Testing Release 🚀
+# 🚀 Senemedar's Colonization Manager v1.3.0-beta
+## 🌌 Galactic Cartography & Navigation Update
 
-### Track your colonies. Plan your deliveries. Build the future of humanity.
+**Commanders, the galaxy just got a little easier to navigate!**
 
-Senemedar's Colonization Manager (SCM) is a desktop companion application for Elite Dangerous, designed to help Commanders track construction projects, manage commodity requirements, and monitor their colonization efforts.
+Version 1.3.0-beta marks another major milestone in the development of Senemedar's Colonization Manager.
 
-This is the first testing release of SCM, marking the transition from a personal project to an application ready for community feedback.
+What started as a simple tool for tracking colonization construction projects is steadily evolving into a comprehensive logistics and navigation assistant for Elite Dangerous.
 
-Built by CMDR SENEMEDAR, with the needs of active colonization Commanders in mind.
+This release introduces galactic cartography, distance calculations, commodity searching, and several quality-of-life improvements designed to make colony construction more efficient.
 
-## ✨ Features:
-🏗️ Colony Management
-Track multiple construction sites simultaneously.
-Monitor overall construction progress.
-View required, delivered, and remaining commodities.
-Automatically update construction data from Elite Dangerous Journal events.
-Calculate the number of cargo runs required based on your ship's cargo capacity.
-Highlight commodities currently carried aboard your ship.
-🚀 Ship & Cargo Tracking
-Automatically identify your current ship.
-Display ship name, registration, type, fuel capacity, and cargo capacity.
-Monitor cargo quantities and cargo hold utilization.
-Identify commodities relevant to active construction projects.
-Highlight cargo that is not required by the selected construction site.
+---
 
-📡 Live Journal Monitoring
-Automatically monitor Elite Dangerous Journal files.
-Track construction updates and ship loadout changes.
-Monitor cargo and market data updates.
-Display watcher activity and heartbeat information in the system status indicator.
+## 🌌 Galactic Cartography
 
-🔄 First Launch & Data Recovery
-Configure your Elite Dangerous Journal directory through Settings.
-Automatically scan existing Journal files during initial setup.
-Display real-time scanning progress.
-Recover construction data, ship information, and available cargo information from existing game records.
-Continue monitoring after initialization.
+### New System Database
 
-💾 Automatic Backups
-Automatically back up application data when closing SCM.
-Create safety backups before initial database reconstruction.
-Retain up to 10 recent backups.
-Support graceful shutdown through both the EXIT button and the window close button.
+Introducing `systems.json`, a persistent database of visited star systems.
 
-🎨 User Interface
-Dark interface with orange accents inspired by Elite Dangerous.
-Construction progress indicators.
-Commodity tables and delivery estimates.
-System status tooltip.
-Standalone Windows executable.
+The application can now:
 
-📥 Installation
-Download the release archive from the Assets section below.
-Extract the archive to a folder of your choice.
-Run Senemedars_Colonization_Manager.exe.
-Open Settings and verify your Elite Dangerous Journal directory.
-Allow SCM to scan your existing Journal files if required.
-You're ready to start tracking your construction projects!
+- Store galactic coordinates of visited systems.
+- Record system addresses and visit timestamps.
+- Calculate distances between known systems.
+- Automatically update system information during gameplay.
+- Preserve collected exploration data between sessions.
 
-Python installation is not required.
+### Historical Journal Scanner
 
-### ⚠️ Important Notes
+A new standalone `system_scanner.py` utility allows commanders to recover system coordinates from their existing Elite Dangerous Journal files.
 
-This is an early testing release.
+Features include:
 
-Please keep the following limitations in mind:
+- Scanning historical Journal files.
+- Extracting Location and FSDJump events.
+- Identifying unique star systems.
+- Preserving previously collected information.
+- Displaying scanning progress and statistics.
 
-Construction information depends on data recorded in your local Elite Dangerous Journal files.
-Contributions made by other Commanders may not become visible until the game records an updated construction state.
-Initial recovery currently scans the 20 most recent Journal files.
-Historical construction sites may reappear during database reconstruction.
-Market data collection is implemented, but a dedicated Markets interface is not yet available.
-Cargo and ship information may remain unavailable until suitable game data is detected.
+During development, the scanner successfully recovered **2,654 unique star systems from 614 Journal files**.
 
-SCM does not modify Elite Dangerous game files.
+That's quite a few light-years!
 
-## 🛠️ Planned Features
+---
 
-Development will continue with:
+## 🔎 Global Commodity Search
 
-🛒 Markets Tab: Browse known markets, commodity availability, prices, and last update timestamps.
-🔎 Commodity Search: Find required construction materials across previously visited markets.
-🚢 Fleet Carrier Tab: Investigate and track Fleet Carrier cargo and storage.
-📊 Additional colony management and logistics improvements.
+Finding construction materials just became easier.
 
-Features and priorities may change based on testing and community feedback.
+The new Commodity Search interface allows commanders to search all previously recorded markets for available commodities.
 
-🐛 Bug Reports & Feedback
+### Features
 
-Community feedback is extremely valuable at this stage!
+- Search commodities across saved markets.
+- View available stock and purchase prices.
+- Display commodity categories.
+- Check market locations and update timestamps.
+- Search instantly while typing.
 
-If you encounter an issue, please open a GitHub Issue and include:
+### Sorting Options
 
-A description of the problem.
-Steps to reproduce it.
-The expected and actual behavior.
-Screenshots or relevant error messages, if available.
+Search results can be sorted by:
 
-Please remove personal or sensitive information from logs before sharing them.
+- 💰 Cheapest
+- 📦 Highest Stock
+- 📍 Nearest
+- 🏪 Market Name
 
-Suggestions and feature requests are welcome!
+### Distance Calculator
 
+Commodity Search now integrates with the Galactic Cartography database.
 
-_Developed by CMDR SENEMEDAR._
+Commanders can:
 
-**o7 Commanders. Fly safe, haul smart, and keep building!**
+- Select an origin system.
+- Calculate distances to known markets.
+- Compare suppliers by distance.
+- Identify nearby sources of construction materials.
+
+Distances are calculated in light-years using stored system coordinates.
+
+**Note:** Distances represent straight-line distances between systems, not actual plotted hyperspace routes.
+
+---
+
+## 🏗️ Colonies Integration
+
+Commodity Search is now directly accessible from the Colonies tab.
+
+Simply double-click a commodity in the construction requirements table to open the search interface.
+
+The selected commodity and colony system are automatically passed to the search window.
+
+No manual searching required!
+
+---
+
+## 📋 Clipboard Navigation
+
+A small feature with a big quality-of-life impact!
+
+Double-click a system name in Commodity Search to copy it directly to the system clipboard.
+
+Paste it into Elite Dangerous to quickly locate your next destination.
+
+---
+
+## 🖥️ Interface Improvements
+
+### Table Sorting
+
+Both Colonies and Markets now support:
+
+- Alphabetical sorting.
+- Proper numerical sorting.
+- Ascending and descending order.
+- Preservation of sorting preferences during data refreshes.
+
+### Persistent Column Layouts
+
+Column widths and positions are now saved between application sessions.
+
+Each tab maintains its own layout configuration.
+
+### Improved Visual Consistency
+
+- Unified button styling.
+- Consistent hover effects.
+- Refined tab appearance.
+- Improved spacing and alignment.
+- Read-only data tables.
+- Better formatting of large numerical values.
+
+### Pop Out Compatibility
+
+Detachable Colonies and Markets views remain fully supported.
+
+---
+
+## 💾 Data Management
+
+The automatic backup system now includes the Galactic Cartography database.
+
+Protected files include:
+
+- `colonies.json`
+- `markets.json`
+- `settings.json`
+- `systems.json`
+
+Ship and cargo information continues to be maintained separately through game data.
+
+---
+
+## ⚠️ Beta Notes
+
+This is an actively developed beta release.
+
+Please keep the following in mind:
+
+- Market information reflects previously recorded observations.
+- Prices and stock levels may have changed since the last visit.
+- Distance calculations require known system coordinates.
+- Historical system scanning is currently available as a standalone Python utility.
+- Cargo optimization and advanced logistics planning are still under development.
+
+## 🫡 Final Words
+
+Every construction project starts with a single delivery.
+
+Every exploration journey starts with a single jump.
+
+And every great piece of software starts with a simple idea.
+
+Thank you for following the development of Senemedar's Colonization Manager.
+
+**Fly safe, build boldly, and never stop exploring!**
+
+**O7, Commanders!**
+
+*CMDR SENEMEDAR*
